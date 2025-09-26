@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pomodoro — Tema claro + Exportar JSON</title>
+  <style>
+    :root{
+      --bg:#f8fafc;      /* fondo claro */
+      --panel:#ffffff;   /* tarjetas */
+      --text:#0f172a;    /* texto principal */
+      --muted:#475569;   /* texto secundario */
+      --accent:#2563eb;  /* azul */
+      --accent-weak:#dbeafe;
+      --border:#e2e8f0;  /* bordes */
+      --radius:16px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial;
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+    }
+
+    .wrap{ max-width: 980px; margin: 0 auto; padding: 24px; }
+
+    header{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; }
+    header h1{ font-size:22px; margin:0; font-weight:700 }
+
+    .card{ background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); padding:16px; box-shadow: 0 10px 30px rgba(2,6,23,.04); }
+    .row{ display:flex; gap:12px; flex-wrap:wrap; align-items:center }
+
+    .timer{
+      display:grid; grid-template-columns: 1fr; justify-items:center; gap:12px; text-align:center; padding: 8px 0 0;
+    }
+    .phase{ font-weight:700; color:#1e293b; letter-spacing:.2px }
+    .clock{ font: 700 64px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 8px 14px; border-radius: 14px; background:var(--accent-weak); color:#0b2a7a; }
+
+    input[type=number], input[type=text]{
+      padding:10px 12px; border-radius:12px; border:1px solid var(--border); background:#fff; color:var(--text); outline:none; min-width: 120px;
+    }
+    input[type=number]:focus, input[type=text]:focus{ border-color:#cbd5e1; box-shadow:0 0 0 3px #e2e8f0; }
+
+    label{ font-size:13px; color:var(--muted) }
+    .hint{ color:var(--muted); font-size:12px }
+
+    button{
+      appearance:none; border:1px solid var(--border); background:linear-gradient(180deg, #ffffff, #f5f7fb); color:var(--text); padding:10px 14px; border-radius:12px; cursor:pointer; font-weight:600; box-shadow: 0 1px 0 #e2e8f0 inset;
+      transition: transform .06s ease, border-color .15s ease;
+    }
+    button:hover{ border-color:#cbd5e1; }
+    button:active{ transform: translateY(1px); }
+    .primary{ background: linear-gradient(180deg, #3b82f6, #2563eb); color:#fff; border-color:#1d4ed8; box-shadow:none }
+    .primary:hover{ border-color:#1e40af }
+    .danger{ background: linear-gradient(180deg, #fee2e2, #fecaca); color:#991b1b; border-color:#fecaca }
+
+    table{ width:100%; border-collapse:collapse; margin-top:8px }
+    th,td{ border-bottom:1px solid var(--border); padding:8px 6px; text-align:left; font-size:14px }
+    th{ color:#334155; font-weight:700 }
+    td.right, th.right{ text-align:right }
+
+    .spacer{ height:8px }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Pomodoro — tema claro</h1>
+      <div class="row">
+        <button id="btn-export">Exportar JSON</button>
+        <button id="btn-clear" class="danger">Limpiar historial</button>
+      </div>
+    </header>
+
+    <section class="card timer" aria-live="polite">
+      <div class="row" style="justify-content:center">
+        <span class="phase" id="phase">Foco</span>
+      </div>
+      <div class="clock" id="clock">25:00</div>
+      <div class="row" style="justify-content:center">
+        <button id="btn-start" class="primary">Iniciar</button>
+        <button id="btn-pause">Pausar</button>
+        <button id="btn-reset">Reiniciar</button>
+        <button id="btn-skip">Siguiente</button>
+      </div>
+      <div class="row" style="justify-content:center">
+        <input id="task" type="text" placeholder="Tarea (opcional)" style="min-width:260px" />
+        <label><input id="autostart" type="checkbox" /> Auto-empezar siguiente fase</label>
+      </div>
+    </section>
+
+    <div class="spacer"></div>
+
+    <section class="card">
+      <h2 style="margin:0 0 8px 0; font-size:16px">Ajustes</h2>
+      <div class="row">
+        <label>Foco (min)
+          <input id="min-focus" type="number" min="1" max="90" value="25"/>
+        </label>
+        <label>Descanso corto (min)
+          <input id="min-short" type="number" min="1" max="30" value="5"/>
+        </label>
+        <label>Descanso largo (min)
+          <input id="min-long" type="number" min="5" max="60" value="15"/>
+        </label>
+        <label>Cada N pomodoros
+          <input id="n-long" type="number" min="2" max="12" value="4"/>
+        </label>
+      </div>
+      <p class="hint">El temporizador usa estos valores al iniciar una nueva fase.</p>
+    </section>
+
+    <div class="spacer"></div>
+
+    <section class="card">
+      <h2 style="margin:0 0 8px 0; font-size:16px">Historial</h2>
+      <div class="row" style="justify-content:space-between">
+        <div class="hint" id="stats">0 pomodoros · 0 min foco</div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Tipo</th>
+            <th>Tarea</th>
+            <th>Inicio</th>
+            <th>Fin</th>
+            <th class="right">Duración</th>
+          </tr>
+        </thead>
+        <tbody id="rows"><tr><td colspan="6" class="hint">Aún no hay registros.</td></tr></tbody>
+      </table>
+    </section>
+  </div>
+
+  <script>
+    const $ = (s, r=document) => r.querySelector(s);
+
+    // Elementos
+    const clock = $('#clock');
+    const phaseEl = $('#phase');
+    const btnStart = $('#btn-start');
+    const btnPause = $('#btn-pause');
+    const btnReset = $('#btn-reset');
+    const btnSkip  = $('#btn-skip');
+    const btnExport = $('#btn-export');
+    const btnClear = $('#btn-clear');
+
+    const inputTask  = $('#task');
+    const autoStart  = $('#autostart');
+
+    const inFocus = $('#min-focus');
+    const inShort = $('#min-short');
+    const inLong  = $('#min-long');
+    const inEvery = $('#n-long');
+
+    const rows = $('#rows');
+    const stats = $('#stats');
+
+    // Estado
+    const STORE = {
+      settings: 'pomodoro_settings_v1',
+      history:  'pomodoro_history_v1'
+    };
+
+    let history = []; // {type:'focus'|'short'|'long', task, startISO, endISO, seconds}
+
+    let phase = 'focus';
+    let remaining = 25*60; // segundos
+    let running = false;
+    let timerId = null;
+    let startedAt = null; // Date
+
+    // Utilidades
+    const pad = n => String(n).padStart(2,'0');
+    const fmt = s => `${pad(Math.floor(s/60))}:${pad(s%60)}`;
+
+    function load(){
+      try{
+        const s = JSON.parse(localStorage.getItem(STORE.settings) || '{}');
+        if(s.focus) inFocus.value = s.focus;
+        if(s.short) inShort.value = s.short;
+        if(s.long)  inLong.value  = s.long;
+        if(s.every) inEvery.value = s.every;
+        if(typeof s.autostart === 'boolean') autoStart.checked = s.autostart;
+        const h = JSON.parse(localStorage.getItem(STORE.history) || '[]');
+        history = Array.isArray(h)? h : [];
+      }catch{ /* ignore */ }
+      setPhase('focus');
+      renderHistory();
+    }
+
+    function saveSettings(){
+      const s = {
+        focus: Number(inFocus.value||25),
+        short: Number(inShort.value||5),
+        long:  Number(inLong.value||15),
+        every: Number(inEvery.value||4),
+        autostart: !!autoStart.checked
+      };
+      localStorage.setItem(STORE.settings, JSON.stringify(s));
+    }
+
+    function setPhase(next){
+      phase = next;
+      const mins = next==='focus' ? Number(inFocus.value||25)
+                 : next==='short' ? Number(inShort.value||5)
+                 : Number(inLong.value||15);
+      remaining = Math.max(1, Math.round(mins*60));
+      phaseEl.textContent = next==='focus' ? 'Foco' : (next==='short' ? 'Descanso corto' : 'Descanso largo');
+      updateClock();
+    }
+
+    function updateClock(){ clock.textContent = fmt(remaining); }
+
+    function start(){
+      if(running) return;
+      running = true;
+      startedAt = new Date();
+      clearInterval(timerId);
+      timerId = setInterval(tick, 1000);
+    }
+    function pause(){ running=false; clearInterval(timerId); timerId=null; }
+    function reset(){ pause(); setPhase(phase); }
+
+    function completePhase(){
+      // Registrar sesión
+      const end = new Date();
+      const seconds = Math.round((end - startedAt)/1000) || 0;
+      const rec = {
+        type: phase, task: (inputTask.value||'').trim() || null,
+        startISO: startedAt ? startedAt.toISOString() : null,
+        endISO: end.toISOString(),
+        seconds
+      };
+      history.push(rec);
+      localStorage.setItem(STORE.history, JSON.stringify(history));
+      renderHistory();
+
+      // Siguiente fase
+      const doneFocusCount = history.filter(r=>r.type==='focus').length;
+      const every = Number(inEvery.value||4);
+      const next = phase==='focus' ? (doneFocusCount % every === 0 ? 'long' : 'short') : 'focus';
+      setPhase(next);
+      if(autoStart.checked){ start(); }
+    }
+
+    function tick(){
+      if(!running) return;
+      remaining -= 1;
+      if(remaining <= 0){
+        pause();
+        updateClock();
+        completePhase();
+        return;
+      }
+      updateClock();
+    }
+
+    function skip(){
+      if(running){ pause(); }
+      // Si se salta manualmente, registrar con los segundos transcurridos si ya había empezado
+      if(startedAt){
+        const end = new Date();
+        const seconds = Math.max(0, Math.round((end - startedAt)/1000));
+        if(seconds>0){
+          history.push({ type: phase, task:(inputTask.value||'').trim()||null, startISO: startedAt.toISOString(), endISO:end.toISOString(), seconds });
+          localStorage.setItem(STORE.history, JSON.stringify(history));
+          renderHistory();
+        }
+      }
+      const doneFocusCount = history.filter(r=>r.type==='focus').length;
+      const every = Number(inEvery.value||4);
+      const next = phase==='focus' ? (doneFocusCount % every === 0 ? 'long' : 'short') : 'focus';
+      setPhase(next);
+    }
+
+    function renderHistory(){
+      if(!history.length){
+        rows.innerHTML = '<tr><td colspan="6" class="hint">Aún no hay registros.</td></tr>';
+        stats.textContent = '0 pomodoros · 0 min foco';
+        return;
+      }
+      rows.innerHTML = history.map((r,i)=>{
+        const mins = (r.seconds/60).toFixed(1);
+        const typeLabel = r.type==='focus' ? 'Foco' : (r.type==='short' ? 'Desc. corto' : 'Desc. largo');
+        const task = r.task ? escapeHTML(r.task) : '—';
+        return `<tr>
+          <td>${i+1}</td>
+          <td>${typeLabel}</td>
+          <td>${task}</td>
+          <td>${r.startISO? new Date(r.startISO).toLocaleString() : '—'}</td>
+          <td>${r.endISO? new Date(r.endISO).toLocaleString() : '—'}</td>
+          <td class="right">${mins} min</td>
+        </tr>`;
+      }).join('');
+      const focusSecs = history.filter(r=>r.type==='focus').reduce((a,b)=>a+b.seconds,0);
+      const focusMins = Math.round(focusSecs/60);
+      const countPom = history.filter(r=>r.type==='focus').length;
+      stats.textContent = `${countPom} pomodoros · ${focusMins} min foco`;
+    }
+
+    function exportJSON(){
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        settings: {
+          focus: Number(inFocus.value||25),
+          short: Number(inShort.value||5),
+          long:  Number(inLong.value||15),
+          every: Number(inEvery.value||4),
+          autostart: !!autoStart.checked
+        },
+        sessions: history
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json;charset=utf-8'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `pomodoro_${new Date().toISOString().replace(/[:.]/g,'-')}.json`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(()=> URL.revokeObjectURL(a.href), 0);
+    }
+
+    function clearHistory(){
+      if(confirm('¿Borrar todo el historial?')){
+        history = []; localStorage.setItem(STORE.history, '[]'); renderHistory();
+      }
+    }
+
+    function escapeHTML(s){
+      return s.replace(/[&<>"]+/g, ch=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[ch]));
+    }
+
+    // Eventos
+    btnStart.addEventListener('click', start);
+    btnPause.addEventListener('click', pause);
+    btnReset.addEventListener('click', reset);
+    btnSkip.addEventListener('click', skip);
+
+    inFocus.addEventListener('change', saveSettings);
+    inShort.addEventListener('change', saveSettings);
+    inLong.addEventListener('change', saveSettings);
+    inEvery.addEventListener('change', saveSettings);
+    autoStart.addEventListener('change', saveSettings);
+
+    btnExport.addEventListener('click', exportJSON);
+    btnClear.addEventListener('click', clearHistory);
+
+    // Inicio
+    load();
+  </script>
+</body>
+</html>
